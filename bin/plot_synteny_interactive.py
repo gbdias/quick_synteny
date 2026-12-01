@@ -5,10 +5,10 @@ the pipeline's only plot output; each panel exports itself as SVG/PNG
 (SYN.exportFigure).
 
 Three panels: a Circos-style ring, a linear zoom panel, and a whole-genome
-dotplot. The ring and dotplot share one square plot slot on the left,
-switched by a Circos / Dotplot toggle; on the right are a card with the page
-title, the alignment summary as tiles and the page-wide controls in tabs,
-then the zoom panel. The plot slot and the zoom panel's height follow the window
+dotplot. On the left are a card with the page title, the alignment summary
+as tiles and the page-wide controls in tabs, then the zoom panel; the ring
+and dotplot share one square plot slot to their right, switched by a
+Circos / Dotplot toggle. The plot slot and the zoom panel's height follow the window
 (SYN.fitToWindow), so the page fits without scrolling, and the page centres
 on a screen wider than that. Clicking a chromosome (ring wedge or dotplot
 ruler) zooms the zoom panel into it, with its partners on the other side
@@ -125,7 +125,7 @@ RING_LABEL_MIN_ANGLE = math.radians(2.5)
 # the ideogram's full radial height, so it should read as a thin needle.
 MIN_GAP_ANGLE = math.radians(0.2)
 
-# the zoom panel's pixel width, which is also the right-hand column's: three
+# the zoom panel's pixel width, which is also the left-hand column's: three
 # CONTROL_WIDTH controls side by side. Embedded so SYN.widenGapBp's px-to-bp
 # conversion matches the actual figure. Only its height follows the window
 # (SYN.fitToWindow).
@@ -2279,21 +2279,24 @@ SYN.fitToWindow = function() {
         const view = SYN.findViewByModelId(model.id);
         return view && view.el ? view.el.getBoundingClientRect() : null;
     };
-    const plotRect = rectOf(ui.plotCol), rightRect = rectOf(ui.rightCol);
+    const plotRect = rectOf(ui.plotCol), sideRect = rectOf(ui.sideCol);
     const toolbarRect = rectOf(ui.plotToolbar), spacerRect = rectOf(ui.plotToolbarSpacer);
-    if (!plotRect || !rightRect || !toolbarRect || !spacerRect) { return; }
+    if (!plotRect || !sideRect || !toolbarRect || !spacerRect) { return; }
     // both figures always share one size; read whichever is on show
     const shown = ui.overview.visible ? ui.overview : ui.dotplotFig;
     const availH = window.innerHeight - plotRect.top - SYN.FIT.bottomPad;
     // the body's width less its padding, not from the plot's left edge: the
-    // page is centred, so that edge moves as the plot resizes
+    // page is centred, so that edge moves as the plot resizes. What the row
+    // holds besides the plot slot is the side column plus the gap between them.
     const body = getComputedStyle(document.body);
+    const besidePlot = Math.max(plotRect.right, sideRect.right)
+        - Math.min(plotRect.left, sideRect.left) - plotRect.width;
     const availW = document.documentElement.clientWidth - parseFloat(body.paddingLeft)
-        - parseFloat(body.paddingRight) - (rightRect.right - plotRect.right);
+        - parseFloat(body.paddingRight) - besidePlot;
     const plotSize = Math.max(SYN.FIT.minPlot, Math.ceil(toolbarRect.width - spacerRect.width), Math.floor(Math.min(
         availH - (plotRect.height - shown.height), availW - (plotRect.width - shown.width))));
     const detailHeight = Math.max(SYN.FIT.minDetail,
-                                  Math.floor(availH - (rightRect.height - ui.detailFig.height)));
+                                  Math.floor(availH - (sideRect.height - ui.detailFig.height)));
     for (const fig of [ui.overview, ui.dotplotFig]) {
         if (fig.width !== plotSize || fig.height !== plotSize) {
             fig.width = plotSize;
@@ -2317,7 +2320,7 @@ SYN.startFitting = function() {
     window.addEventListener('resize', refit);
     if (typeof ResizeObserver === 'function') {
         const observer = new ResizeObserver(refit);
-        for (const model of [SYN.ui.plotCol, SYN.ui.rightCol]) {
+        for (const model of [SYN.ui.plotCol, SYN.ui.sideCol]) {
             const view = SYN.findViewByModelId(model.id);
             if (view && view.el) { observer.observe(view.el); }
         }
@@ -2728,7 +2731,7 @@ def build_page(ds, query_name, subject_name, query_subtitle=None, subject_subtit
                            '<path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/>')
     reset_btn = Button(label="Clear selection", icon=svg_icon('<path d="M18 6L6 18"/><path d="M6 6l12 12"/>', 14),
                        width=138, height=TOOLBAR_CONTROL_HEIGHT)
-    # Each figure's downloads: one icon button at the right of its top bar,
+    # Each figure's downloads: one icon button at the right of its bar,
     # opening a menu of formats (the dotplot's adds the blocks TSV). The
     # menu's item value is the format, or 'blocks'.
     IMAGE_MENU = [("SVG image", "SVG"), ("PNG image", "PNG"), ("JPEG image", "JPEG")]
@@ -2741,11 +2744,15 @@ def build_page(ds, query_name, subject_name, query_subtitle=None, subject_subtit
                          ".bk-Menu{left:auto !important;right:0;width:max-content;min-width:140px;"
                          "font-size:13px;}")
 
-    def download_menu(fig, kind, with_blocks=False):
+    # opening upwards instead, for a button at the bottom of the page
+    DOWNLOAD_MENU_UP_CSS = ".bk-Menu{top:auto !important;bottom:100%;}"
+
+    def download_menu(fig, kind, with_blocks=False, opens_up=False):
         menu = IMAGE_MENU + ([None, ("Blocks table (TSV)", "blocks")] if with_blocks else [])
         dropdown = Dropdown(label="", icon=svg_icon(DOWNLOAD_ICON_PATHS, 17), menu=menu,
                             width=TOOLBAR_CONTROL_HEIGHT + 4, height=TOOLBAR_CONTROL_HEIGHT,
-                            html_attributes={'title': "Download"}, stylesheets=[DOWNLOAD_MENU_CSS])
+                            html_attributes={'title': "Download"},
+                            stylesheets=[DOWNLOAD_MENU_CSS] + ([DOWNLOAD_MENU_UP_CSS] if opens_up else []))
         # a menu click's cb_obj is the event, whose item is the value
         dropdown.js_on_event('menu_item_click', CustomJS(args=dict(fig=fig), code=f"""
             if (cb_obj.item === 'blocks') {{ SYN.exportBlocksTsv(); }}
@@ -3083,11 +3090,12 @@ def build_page(ds, query_name, subject_name, query_subtitle=None, subject_subtit
     stats_div = Div(text='', width=DETAIL_FIG_WIDTH, margin=(0, 0, 6, 0),
                     visible=alignment_stats is not None, stylesheets=[".bk-clearfix{width:100%;}"])
 
-    # the zoom panel under the settings, its top bar laid out as the plot's:
-    # Clear selection on the left, the download at the far right
-    zoom_toolbar = row(reset_btn, Spacer(sizing_mode='stretch_width'), download_menu(detail_fig, 'detail'),
-                       sizing_mode='stretch_width')
-    zoom_card = column(zoom_toolbar, detail_fig)
+    # the zoom panel under the settings, with a bar along its bottom edge:
+    # Clear selection on the left, the download at the far right. That bar
+    # sits at the bottom of the window, so its menu opens upwards.
+    zoom_toolbar = row(reset_btn, Spacer(sizing_mode='stretch_width'),
+                       download_menu(detail_fig, 'detail', opens_up=True), sizing_mode='stretch_width')
+    zoom_card = column(detail_fig, zoom_toolbar)
 
     label_callback = CustomJS(args=dict(
         target_label_input=target_label_input, reference_label_input=reference_label_input,
@@ -3198,17 +3206,17 @@ def build_page(ds, query_name, subject_name, query_subtitle=None, subject_subtit
                                TabPanel(child=display_tab, title="Display")],
                          stylesheets=[TABS_CSS])
 
-    # right of the plot slot: the settings card -- title, summary tiles,
+    # left of the plot slot: the settings card -- title, summary tiles,
     # then the settings tabs -- and under it the zoom panel, which
     # SYN.fitToWindow gives whatever height is left
     settings_card = column(settings_header, stats_div, settings_tabs)
-    right_col = column(settings_card, zoom_card, spacing=10)
+    side_col = column(settings_card, zoom_card, spacing=10)
     for card in (plot_col, settings_card, zoom_card):
         card.stylesheets = [*card.stylesheets, CARD_CSS]
     # roomier than the other cards: it's all text and fields
     settings_card.stylesheets = [*settings_card.stylesheets, ":host{padding:10px 12px 6px;}"]
     # row()'s default spacing is 0
-    layout = row(plot_col, right_col, spacing=12)
+    layout = row(side_col, plot_col, spacing=12)
     # the app's look on every element (see THEME_CSS): first, so a
     # widget's own stylesheets still override it
     theme = InlineStyleSheet(css=THEME_CSS)
@@ -3245,7 +3253,7 @@ def build_page(ds, query_name, subject_name, query_subtitle=None, subject_subtit
         detail_message=detail_message, dp_highlight_src=dp_highlight_src,
         palette_select=palette_select, palette_swatches=palette_swatches,
         overview=overview, plot_col=plot_col, plot_toolbar=plot_toolbar,
-        plot_toolbar_spacer=plot_toolbar_spacer, right_col=right_col,
+        plot_toolbar_spacer=plot_toolbar_spacer, side_col=side_col,
     ), code="""
         SYN.init({
             statsDiv: stats_div,
@@ -3266,7 +3274,7 @@ def build_page(ds, query_name, subject_name, query_subtitle=None, subject_subtit
             detailMessage: detail_message, dpHighlightSource: dp_highlight_src,
             paletteSelect: palette_select, paletteSwatches: palette_swatches,
             overview, plotCol: plot_col, plotToolbar: plot_toolbar, plotToolbarSpacer: plot_toolbar_spacer,
-            rightCol: right_col,
+            sideCol: side_col,
         });
     """))
 
