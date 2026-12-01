@@ -105,6 +105,9 @@ TARGET_SELF_GREY = '#666666'
 # much lower without the panel going blank; wedges/ruler bands dim less so
 # the ring and axes stay readable.
 RIBBON_DIM_ALPHA = 0.2
+# dotplot segments are thin lines that never overlap the selection, so they
+# can stay much more visible when dimmed than the ring's filled ribbons
+DOTPLOT_DIM_ALPHA = 0.5
 WEDGE_DIM_ALPHA = 0.5
 
 OUTER_R = 1.0
@@ -585,6 +588,14 @@ SYN.linkAlpha = function(score, maxScore) {
 };
 SYN.linkColor = function(hex) { return SYN.lighten(hex, SYN.LINK_LIGHTEN); };
 
+// Dotplot segments are thin lines, not overlapping fills, so they take the
+// palette color as is and a much higher opacity floor than ribbons.
+SYN.DP_ALPHA_MIN = 0.75;
+SYN.DP_ALPHA_MAX = 1;
+SYN.dotplotAlpha = function(score, maxScore) {
+    return SYN.DP_ALPHA_MIN + (SYN.DP_ALPHA_MAX - SYN.DP_ALPHA_MIN) * Math.min(1, score / maxScore);
+};
+
 SYN.lighten = function(hex, amount) {
     amount = amount === undefined ? 0.35 : amount;
     const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
@@ -728,6 +739,13 @@ SYN.orientEnds = function(s1, s2, link) {
     return link.orientation === '-' ? [s2, s1] : [s1, s2];
 };
 
+// Self-link (homeolog) counterpart: both ends lie on the same half of the
+// ring, where bp runs the same angular way, so it's the '+' block whose
+// reference ends must swap for an untwisted ribbon, and '-' that twists.
+SYN.orientSelfEnds = function(s1, s2, link) {
+    return link.orientation === '-' ? [s1, s2] : [s2, s1];
+};
+
 SYN.ribbonPolygonJS = function(aq1, aq2, as1, as2, radius, n) {
     n = n || 24;
     // query arc, Bezier through the centre to the subject arc, subject arc,
@@ -813,12 +831,14 @@ SYN.buildRibbonRecords = function(queryOffsets, subjectOffsets) {
     }
     const targetHomeologLinks = SYN.data.targetHomeologLinks.slice().sort((a, b) => a.score - b.score);
     for (const l of targetHomeologLinks) {
+        // the ring draws only interchromosomal self-links (homeologs)
+        if (l.q_chrom === l.s_chrom) { continue; }
         if (!(l.q_chrom in queryOffsets) || !(l.s_chrom in queryOffsets)) { continue; }
         const aq1 = SYN.bpToAngleJS(l.q_chrom, l.q_start, SYN.data.querySizes, queryOffsets);
         const aq2 = SYN.bpToAngleJS(l.q_chrom, l.q_end, SYN.data.querySizes, queryOffsets);
         const as1 = SYN.bpToAngleJS(l.s_chrom, l.s_start, SYN.data.querySizes, queryOffsets);
         const as2 = SYN.bpToAngleJS(l.s_chrom, l.s_end, SYN.data.querySizes, queryOffsets);
-        const poly = SYN.ribbonPolygonJS(aq1, aq2, ...SYN.orientEnds(as1, as2, l), SYN.data.linkR);
+        const poly = SYN.ribbonPolygonJS(aq1, aq2, ...SYN.orientSelfEnds(as1, as2, l), SYN.data.linkR);
         ribbons.push({
             xs: poly.xs, ys: poly.ys, palette_index: null, genome: 'target',
             alpha: SYN.linkAlpha(l.score, SYN.data.maxScore),
@@ -828,12 +848,13 @@ SYN.buildRibbonRecords = function(queryOffsets, subjectOffsets) {
     }
     const referenceHomeologLinks = SYN.data.referenceHomeologLinks.slice().sort((a, b) => a.score - b.score);
     for (const l of referenceHomeologLinks) {
+        if (l.q_chrom === l.s_chrom) { continue; }
         if (!(l.q_chrom in subjectOffsets) || !(l.s_chrom in subjectOffsets)) { continue; }
         const aq1 = SYN.bpToAngleJS(l.q_chrom, l.q_start, SYN.data.subjectSizes, subjectOffsets);
         const aq2 = SYN.bpToAngleJS(l.q_chrom, l.q_end, SYN.data.subjectSizes, subjectOffsets);
         const as1 = SYN.bpToAngleJS(l.s_chrom, l.s_start, SYN.data.subjectSizes, subjectOffsets);
         const as2 = SYN.bpToAngleJS(l.s_chrom, l.s_end, SYN.data.subjectSizes, subjectOffsets);
-        const poly = SYN.ribbonPolygonJS(aq1, aq2, ...SYN.orientEnds(as1, as2, l), SYN.data.linkR);
+        const poly = SYN.ribbonPolygonJS(aq1, aq2, ...SYN.orientSelfEnds(as1, as2, l), SYN.data.linkR);
         ribbons.push({
             xs: poly.xs, ys: poly.ys, palette_index: SYN.data.subjectColorIndex[l.q_chrom], genome: 'reference',
             alpha: SYN.linkAlpha(l.score, SYN.data.maxScore),
@@ -983,8 +1004,8 @@ SYN.buildDotplotSegmentsForLayout = function(queryOffsets, subjectOffsets, minSc
             const [y0, y1] = l.orientation !== '-' ? [yLo, yHi] : [yHi, yLo];
             xs.push([x0, x1]); ys.push([y0, y1]);
             const pIdx = SYN.data.subjectColorIndex[l.s_chrom];
-            lineColor.push(SYN.linkColor(SYN.paletteColor(pIdx, k)));
-            alpha.push(SYN.linkAlpha(l.score, maxScore));
+            lineColor.push(SYN.paletteColor(pIdx, k));
+            alpha.push(SYN.dotplotAlpha(l.score, maxScore));
             label.push(SYN.formatLinkLabel(l));
             paletteIndex.push(pIdx);
             qChrom.push(l.q_chrom); sChrom.push(l.s_chrom); key.push(SYN.linkKey(l));
@@ -2527,8 +2548,8 @@ def build_page(ds, query_name, subject_name, query_subtitle=None, subject_subtit
     dotplot_fig.quad(left='left', right='right', bottom='bottom', top='top', source=dp_highlight_src,
                      fill_color='#000000', fill_alpha=0.12, line_color='#333333', line_width=1.5)
     dp_segment_renderer = dotplot_fig.multi_line('xs', 'ys', source=dp_seg_src, line_color='line_color',
-                                                  line_alpha='alpha', line_width=2,
-                                                  nonselection_line_alpha=RIBBON_DIM_ALPHA)
+                                                  line_alpha='alpha', line_width=2.5,
+                                                  nonselection_line_alpha=DOTPLOT_DIM_ALPHA)
     # the same segments again, 8 px wide and invisible in every state: the
     # hover/click target, since a 2 px line is hard to hit with a mouse
     dp_segment_hit_renderer = dotplot_fig.multi_line('xs', 'ys', source=dp_seg_src, line_width=8,
