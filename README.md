@@ -135,9 +135,11 @@ every parameter. To run without internet later, run
 
 ## Large genomes
 
-miniprot needs about 3.5 GB of RAM per Gb of genome. The pipeline asks for
-memory to match the genome (a small one needs only a few GB), and for more
-if miniprot runs out.
+miniprot peaks at about 3 GB of RAM per Gb of genome while building its
+index, and at about 1–3 GB per Gb while aligning. A human genome (3.1 Gb)
+took 9 GB to index and 10 GB to align. The pipeline asks for memory to
+match the genome (a small one needs only a few GB), and for more if
+miniprot runs out.
 
 If your genome still doesn't fit in memory, `--miniprot_chunk_gb` aligns it
 in chunks (1 Gb if given no value). This takes longer and the results differ

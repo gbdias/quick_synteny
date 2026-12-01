@@ -386,16 +386,27 @@ document.querySelectorAll('input[name=engine]').forEach((r) => {
     });
 });
 
-// RAM per Gb of genome for miniprot's whole-genome index, by -M: measured
-// peaks were ~3.5 GB at 2 (with -L 45), ~7.5 at 1 and ~3 at 3, rounded up
-// for headroom; 0 is unmeasured, so twice 1's (README, "Large genomes")
+// what the pipeline requests for a whole-genome run, mirroring
+// modules/local/miniprot_align.nf: the index build, indexGbPerGb() per Gb
+// plus 1 GB, and the alignment, the index (about indexFileGbPerGb() per Gb
+// of genome) times 1 + 0.5 per thread (4 here, as process_high) plus 2 GB.
+// By -M; 0 is unmeasured, so twice 1's (README, "Large genomes")
 function miniprotM() {
     const v = $('[name=miniprot_m]').value.trim();
     return v === '' ? (schema.miniprot_m?.default ?? 2) : Number(v);
 }
 function indexGbPerGb() {
     const m = miniprotM();
-    return m <= 0 ? 20 : m === 1 ? 10 : m === 2 ? 5 : 4;
+    return m <= 0 ? 16 : m === 1 ? 8 : 4;
+}
+// measured index files: ~1.1-1.3 GB per Gb at -M 2 -L 45, ~2.3-2.7 at
+// -M 1 -L 30, ~1 at -M 3
+function indexFileGbPerGb() {
+    const m = miniprotM();
+    return m <= 0 ? 5.4 : m === 1 ? 2.7 : m === 2 ? 1.3 : 1.1;
+}
+function wholeGenomeGb(gb) {
+    return Math.max(gb * indexGbPerGb() + 1, gb * indexFileGbPerGb() * 3 + 2);
 }
 // what the pipeline requests per Gb of chunk (plus 4 GB): chunkGbPerGb()
 // in modules/local/miniprot_align.nf
@@ -415,7 +426,7 @@ function updatePreflight() {
     const gb = Math.max(...genomes.map((f) => (f.path.endsWith('.gz') ? 3.3 : 1) * f.bytes / 1e9));
     const memGb = mem / 2 ** 30;
     const chunk = parseFloat($('#chunk').value);
-    const need = chunk > 0 ? Math.min(chunk, gb) * chunkGbPerGb() + 4 : gb * indexGbPerGb() + 4;
+    const need = chunk > 0 ? Math.min(chunk, gb) * chunkGbPerGb() + 4 : wholeGenomeGb(gb);
     if (need <= memGb) { box.hidden = true; return; }
     const fit = Math.floor(((memGb - 4) / chunkGbPerGb()) * 10) / 10;
     box.hidden = false;
