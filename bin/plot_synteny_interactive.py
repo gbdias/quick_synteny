@@ -167,6 +167,7 @@ THEME = {
     'ground': '#F4F5F1', 'card': '#FFFFFF', 'line': '#E2E4DC', 'field_line': '#C9CCC0',
     'fg': '#1C1E19', 'fg2': '#5A5F55', 'fg3': '#6C7166',
     'accent': '#95B540', 'accent_ink': '#46600F', 'accent_tint': '#EEF4DE', 'accent_tint_fg': '#3A500C',
+    'accent_fg': '#1F2B06',
     'chip': '#F1F2EC', 'shadow': '0 1px 3px rgba(30, 40, 10, 0.12)',
 }
 THEME_CSS = f""":host {{
@@ -2792,7 +2793,7 @@ def build_page(ds, query_name, subject_name, query_subtitle=None, subject_subtit
                               "Min block size and sequences below Min sequence length are ignored, and "
                               "chromosomes with no visible blocks go to the end."))
     # The ring's two ribbon layers, as toggle chips in the plot's top bar: a
-    # pill with a status dot, green while on. Toggles, so .active and its
+    # pill with a status dot, solid green while on. Toggles, so .active and its
     # change callbacks work as a Switch's would.
     # The layer chips, glued into one pill (layer_chips): each a square
     # segment, the pill's hairline border and its 1 px gaps as dividers.
@@ -2812,14 +2813,14 @@ def build_page(ds, query_name, subject_name, query_subtitle=None, subject_subtit
                 f"border:0;border-radius:0;background:{THEME['card']};color:{THEME['fg2']};font-size:12px;"
                 "white-space:nowrap;box-shadow:none;}"
                 f".bk-btn.bk-btn-default:hover{{background:{THEME['ground']};color:{THEME['fg']};}}"
-                f".bk-btn.bk-btn-default.bk-active{{background:{THEME['accent_tint']};"
-                f"color:{THEME['accent_tint_fg']};font-weight:600;box-shadow:none;}}"
+                f".bk-btn.bk-btn-default.bk-active{{background:{THEME['accent']};"
+                f"color:{THEME['accent_fg']};font-weight:600;box-shadow:none;}}"
                 f".bk-btn::before{{content:'';flex:none;width:{CHIP_DOT}px;height:{CHIP_DOT}px;border-radius:50%;"
                 f"background:{THEME['field_line']};}}"
-                f".bk-btn.bk-active::before{{background:{THEME['accent']};}}"
+                f".bk-btn.bk-active::before{{background:{THEME['accent_fg']};}}"
                 ".bk-btn.bk-btn-default[disabled]{filter:grayscale(1);opacity:.45;cursor:default;}"
                 f".bk-btn.bk-btn-default[disabled]:hover{{background:{THEME['card']};color:{THEME['fg2']};}}"
-                f".bk-btn.bk-btn-default.bk-active[disabled]:hover{{background:{THEME['accent_tint']};}}")
+                f".bk-btn.bk-btn-default.bk-active[disabled]:hover{{background:{THEME['accent']};}}")
     CHIP_MARGIN = 0
     # off by default: self-links can clutter the ring (e.g. a polyploid),
     # the only panel that draws them
