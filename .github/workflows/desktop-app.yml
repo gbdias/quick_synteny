@@ -7,7 +7,10 @@
 name: Desktop app
 
 on:
+  # PR branches are covered by pull_request; push too would run them twice
   push:
+    branches: [main]
+    tags: ['v*']  # release builds
     paths:
       - gui/**
       - main.nf
